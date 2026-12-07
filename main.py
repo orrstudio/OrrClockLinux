@@ -180,9 +180,9 @@ class MainWindowApp(App):
         self.midnight_update_manager = MidnightUpdateManager()
         self.midnight_update_manager.register_callback(self.on_new_day)
         # --- END MidnightUpdateManager ---
-        # Пытаемся применить сохраненные настройки окна
+        # Фиксированный размер окна
         if not is_mobile_device():
-            self.settings_db.apply_window_settings(Window)
+            Window.size = (346, 483)
 
         # Создаем менеджер настроек перед применением цвета
         self.settings_manager = SettingsManager(None, self)
@@ -275,27 +275,6 @@ class MainWindowApp(App):
         else:
             return 'square'
 
-    def save_main_window_state(self):
-        """
-        Сохраняет текущие параметры главного окна
-        """
-        if not is_mobile_device() and hasattr(self, 'settings_db'):
-            # Сохраняем текущие параметры окна
-            self.settings_db.save_window_settings(
-                width=Window.width,
-                height=Window.height,
-                x=Window.left,
-                y=Window.top
-            )
-            logger.info(f"Window MAIN: Size: Width:{Window.width} X Height:{Window.height}; Position: Left:{Window.left} X Top:{Window.top}")
-    
-    def restore_main_window_state(self):
-        """
-        Восстанавливает сохраненные параметры главного окна
-        """
-        if not is_mobile_device() and hasattr(self, 'settings_db'):
-            self.settings_db.apply_window_settings(Window)
-    
     def on_window_touch_down(self, window, touch):
         """
         Обработчик нажатия на окно.
@@ -668,17 +647,8 @@ class MainWindowApp(App):
         return create_portrait_widgets_func(self, layout)
 
     def on_stop(self):
-        """
-        Вызывается при закрытии приложения
-        """
-        self.settings_db.save_window_settings(
-            width=Window.width,
-            height=Window.height,
-            x=Window.left,
-            y=Window.top
-        )
-        logger.info(f"Window MAIN: Size: Width:{Window.width} X Height:{Window.height}; Position: Left:{Window.left} X Top:{Window.top}")
-        Logger.info(f'Notification: Window settings saved successfully')
+        Logger.info(f"Notification: Window closed")
 
 if __name__ == "__main__":
-    MainWindowApp().run()
+    app = MainWindowApp()
+    app.run()

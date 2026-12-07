@@ -40,9 +40,19 @@ class SettingsDatabase:
                 width INTEGER,
                 height INTEGER,
                 x INTEGER,
-                y INTEGER
+                y INTEGER,
+                monitor INTEGER DEFAULT 0,
+                floating INTEGER DEFAULT 0
             )
         ''')
+        # Миграция: добавляем колонки, если таблица уже существует без них
+        for col, col_type in [('monitor', 'INTEGER DEFAULT 0'), ('floating', 'INTEGER DEFAULT 0')]:
+            try:
+                self.cursor.execute(f'ALTER TABLE window_settings ADD COLUMN {col} {col_type}')
+                self.connection.commit()
+            except Exception:
+                # Колонка уже существует — игнорируем
+                pass
         
         # Создаем таблицу для хранения параметров окна настроек, если она не существует
         self.cursor.execute('''
@@ -106,17 +116,17 @@ class SettingsDatabase:
         """, (key, value))
         self.connection.commit()
 
-    def save_window_settings(self, width, height, x, y):
+    def save_window_settings(self, width, height, x, y, monitor=0, floating=0):
         """
         Сохраняет настройки главного окна в БД
         """
         try:
-            # Сохраняем абсолютные координаты
+            # Сохраняем абсолютные координаты, монитор и плавающий режим
             self.cursor.execute('''
                 INSERT OR REPLACE INTO window_settings 
-                (id, width, height, x, y) 
-                VALUES (1, ?, ?, ?, ?)
-            ''', (width, height, x, y))
+                (id, width, height, x, y, monitor, floating) 
+                VALUES (1, ?, ?, ?, ?, ?, ?)
+            ''', (width, height, x, y, monitor, floating))
             self.connection.commit()
         except Exception as e:
             from kivy.logger import Logger
@@ -141,9 +151,10 @@ class SettingsDatabase:
     def get_window_settings(self):
         """
         Загружает настройки главного окна из БД
+        Возвращает кортеж (width, height, x, y, monitor, floating) или None
         """
         try:
-            self.cursor.execute('SELECT width, height, x, y FROM window_settings WHERE id = 1')
+            self.cursor.execute('SELECT width, height, x, y, monitor, floating FROM window_settings WHERE id = 1')
             settings = self.cursor.fetchone()
             if settings:
                 return settings
@@ -172,19 +183,32 @@ class SettingsDatabase:
         """
         settings = self.get_window_settings()
         if settings:
-            width, height, x, y = settings
+            width, height, x, y, monitor, floating = settings
             window.size = (width, height)
+            # В Wayland (Hyprland) Window.left/top не работают — позиция задаётся через hyprctl
+            # Сохраняем желаемую позицию; перемещение произойдёт из main.py после запуска окна
             window.left = x
             window.top = y
             from kivy.logger import Logger
-            Logger.info(f'DataBase: Size: Width:{width} X Height:{height}; Position: Left:{x} X Top:{y}')
+            Logger.info(f'DataBase: Size: Width:{width} X Height:{height}; Position: Left:{x} X Top:{y}; Monitor:{monitor}; Floating:{bool(floating)}')
         else:
             # Устанавливаем размеры по умолчанию, если настройки не найдены
             width, height = 715, 1000
             window.size = (width, height)
-            # Центрируем окно на экране
-            window.left = (window.system_size[0] - width) // 2
-            window.top = (window.system_size[1] - height) // 2
+            # Центрируем окно на основном (фокусированном) мониторе, а не на всём system_size
+            try:
+                from logic.display_utils import get_monitor_info
+                monitors = get_monitor_info()
+                primary = next((m for m in monitors if m.get('is_primary')), monitors[0] if monitors else None)
+                if primary:
+                    window.left = primary['x'] + (primary['width'] - width) // 2
+                    window.top = primary['y'] + (primary['height'] - height) // 2
+                else:
+                    window.left = (window.system_size[0] - width) // 2
+                    window.top = (window.system_size[1] - height) // 2
+            except Exception:
+                window.left = (window.system_size[0] - width) // 2
+                window.top = (window.system_size[1] - height) // 2
             from kivy.logger import Logger
             Logger.info(f'DataBase: Default: Size: Width:{width} X Height:{height}; Position: Left:{window.left} X Top:{window.top}')
             

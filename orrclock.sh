@@ -7,17 +7,46 @@
 
 #!/bin/bash
 
+# Ждём, пока Wayland-сессия полностью инициализируется
+HYPRLAND_SIG=""
+for i in $(seq 1 120); do
+    # Ищем сигнатуру Hyprland в папке с сокетами
+    HYPRLAND_SIG=$(ls /run/user/$(id -u)/hypr/ 2>/dev/null | grep -E '^[0-9a-f]+_[0-9]+_[0-9]+$' | head -1)
+    if [ -n "$HYPRLAND_SIG" ]; then
+        break
+    fi
+    sleep 0.5
+done
+
+if [ -n "$HYPRLAND_SIG" ]; then
+    export HYPRLAND_INSTANCE_SIGNATURE="$HYPRLAND_SIG"
+else
+    echo "WARNING: Hyprland session not detected after 60 seconds"
+fi
+
 # Запускаем powermate в фоновом режиме
 powermate -d &
- 
+
 # Переходим в директорию вашего проекта
-cd /home/orr/GitHub/OrrClockLinux/
+cd /home/orr/GitHub/OrrClockLinux/ || exit 1
 
 # Активируем виртуальное окружение
-source venv/bin/activate
+source venv/bin/activate || exit 1
 
 # Запускаем ваш Python-скрипт
-python main.py
+exec python main.py
+
+# Что здесь происходит:
+#
+# 1. powermate -d & - Команда powermate -d запускается, 
+#    а символ & в конце указывает системе выполнить 
+#    ее в фоновом режиме. Это означает, что скрипт 
+#    не будет ждать завершения этой команды.
+# 2. Скрипт немедленно переходит к следующим строкам: 
+#    cd, source и, наконец, python main.py.
+#
+# Таким образом, оба ваших приложения будут запущены 
+# и будут работать одновременно.
 
 # Что здесь происходит:
 #
